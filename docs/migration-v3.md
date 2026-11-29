@@ -148,27 +148,46 @@ curl -s https://wiki-next.marcosms.com.au/graphql -H 'content-type: application/
 5. Move monitoring and patching to green: in `monitoring.tf`, `dashboard.tf` and
    `patching.tf`, replace `aws_instance.wikijs_prod` / the `wiki-js-prod` Name tag with the
    v3 host (separate change, plan and apply).
-6. **PCA** still runs on blue and still needs the public origin. Move it before retiring
-   blue: deploy PCA on green, give it its own CloudFront distribution on the same VPC origin
-   (TLS at CloudFront with an ACM certificate instead of Let's Encrypt on the host), and
-   switch its DNS. Until then, blue and its Elastic IP stay up.
+6. **PCA** moved to green on 2026-11-27 (see "PCA Practice on the Wiki.js 3 host" below).
 
 Rollback: set `prod_origin = "legacy"` and apply. Blue is unchanged, so it serves again
 within minutes (re-enable its Git sync if you turned it off).
 
 ## Phase 6: retire blue and connect Claude
 
-1. After 2 to 4 weeks without rollback: stop blue, snapshot its data volume, then remove the
-   blue resources in a separate change (instance, Elastic IP, origin record, old security
-   group). The `wiki-js-legacy` t3.micro (stopped since 19 October 2026, unencrypted 20 GiB
-   root volume) can go in the same change, or earlier. Remove `prevent_destroy`
-   and `disable_api_termination` deliberately, one resource at a time.
+1. Blue was stopped and its data volume snapshotted on 2026-11-30, after PCA moved; it is
+   removed in a separate change after two weeks (instance, Elastic IP, origin record, old
+   security group; tracker 09.018). The `wiki-js-legacy` t3.micro was removed on 2026-11-30.
+   Remove `prevent_destroy` and `disable_api_termination` deliberately, one resource at a
+   time: protection off in one apply, delete the block in the next.
 2. Set `enable_v3_staging = false` and apply.
 3. Wiki.js MCP server (done 2026-11-27): **Administration > MCP** on, with only the read
    tool groups (Search & Browse, Read Pages, Page History); API access on. claude.ai
    connects through OAuth (custom connector `https://wiki.marcosms.com.au/_mcp`, dynamic
    client registration) and the consent grants Pages and MCP at Read for 90 days.
    Settings, renewal and troubleshooting: wiki page `/en/private/wiki/claude-wiki-connector`.
+
+## PCA Practice on the Wiki.js 3 host
+
+PCA (docker compose project `pca-practice`: an nginx web container on `127.0.0.1:8088`
+and a stdlib Python API with a SQLite database) runs on the Wiki.js 3 host.
+
+| Piece | Where |
+|---|---|
+| App files (web, media, compose file, `deploy/backup.sh`) | data volume, `/data/pca-exam-platform`, bind-mounted at `/opt/pca-exam-platform` |
+| Database | Docker volume `pca-practice_pca-data` (Docker data-root on the data volume) |
+| Basic Auth users | `/data/secrets/pca-htpasswd` (data volume only; never in the image or Git) |
+| Host nginx vhost, `pca.service`, `pca-backup.timer` | Ansible role `pca` (in the AMI when `pca_on_host = true`) |
+| Edge | `terraform/pca_v3.tf`: its own CloudFront distribution on the shared VPC origin and WAF, `*.marcosms.com.au` certificate; `pca_origin` picks where DNS points |
+| Backups | `pca-backup.timer` dumps SQLite at 03:15 UTC to `/data/backups/pca`; `wikijs-backup` uploads it at 03:30 (`App=pca` metric and alarm) |
+
+Releases follow PCA's own `DEPLOY.md`, with two differences on this host: the host vhost
+comes from the `pca` role (ignore section A6 and certbot), and the stack is restarted with
+`sudo systemctl restart pca` or `docker compose up -d --build` in `/opt/pca-exam-platform`.
+
+The move (2026-11-27) used `~/code/patches/09-015-pca-move.sh` (`export` on the 2.x host,
+`import` on the v3 host, `rollback`), with `pca_migration = true` for a temporary S3
+hand-off under `migration/` in the backup bucket, then `pca_origin = "v3"`.
 
 ## Upgrading Wiki.js
 
