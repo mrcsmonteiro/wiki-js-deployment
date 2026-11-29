@@ -21,7 +21,7 @@ variable "log_retention_days" {
 }
 
 variable "pca_domain_name" {
-  description = "Public name of the PCA Practice site on the same host (external health check only)."
+  description = "Public name of the PCA Practice site (its CloudFront alias, DNS record and health check)."
   type        = string
   default     = "pca.marcosms.com.au"
 }
@@ -155,6 +155,23 @@ variable "prod_origin" {
     condition     = contains(["legacy", "v3"], var.prod_origin)
     error_message = "prod_origin must be \"legacy\" or \"v3\"."
   }
+}
+
+variable "pca_origin" {
+  description = "Where pca.marcosms.com.au points: \"legacy\" (the 2.x host's Elastic IP) or \"v3\" (the PCA CloudFront distribution)."
+  type        = string
+  default     = "legacy"
+
+  validation {
+    condition     = contains(["legacy", "v3"], var.pca_origin)
+    error_message = "pca_origin must be \"legacy\" or \"v3\"."
+  }
+}
+
+variable "pca_migration" {
+  description = "Temporarily allow the hosts to hand PCA's files over through the backup bucket (migration/ prefix)."
+  type        = bool
+  default     = false
 }
 
 variable "private_subnet_cidr_block" {

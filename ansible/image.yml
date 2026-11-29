@@ -12,5 +12,6 @@
     - hostname
     - nginx
     - wikijs
+    - pca
     - backups
     - monitoring

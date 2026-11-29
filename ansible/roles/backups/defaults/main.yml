@@ -20,6 +20,6 @@ wikijs_db_container: wikijs_db
 backup_metric_namespace: WikiJsProd
 backup_log: /var/log/wikijs-backup.log
 
-# PCA Practice runs on this host too: probe it and back it up. Off for the
-# Wiki.js 3 host until PCA moves there (packer/v3.pkrvars.hcl).
+# PCA Practice runs on this host too: probe it and back it up
+# (packer/v3.pkrvars.hcl sets it for the Wiki.js 3 host).
 pca_on_host: true

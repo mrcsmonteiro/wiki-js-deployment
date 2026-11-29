@@ -1,0 +1,58 @@
+# PCA Practice vhost. Managed by Ansible (wiki-js-deployment, role pca).
+#
+# PCA has its own CloudFront distribution on the same VPC origin as the wiki.
+# CloudFront terminates TLS and forwards the viewer's Host header (AllViewer),
+# so this server matches by name; the wiki vhost stays default_server.
+# $wikijs_client_ip, the real client (last X-Forwarded-For entry), comes from
+# the map in wikijs.conf.
+limit_req_zone $wikijs_client_ip zone=pca_req:10m rate=10r/s;
+
+server {
+    listen 80;
+    server_name {{ pca_domain }};
+
+    server_tokens off;
+    client_max_body_size 1m;
+
+    auth_basic "PCA Practice";
+    auth_basic_user_file {{ pca_htpasswd_file }};
+    limit_req zone=pca_req burst=120 nodelay;
+    limit_req_status 429;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    access_log /var/log/nginx/pca.access.log;
+    error_log  /var/log/nginx/pca.error.log warn;
+
+    # The authenticated Basic Auth user becomes the history owner. Always
+    # overwritten, so a client can't spoof it; the password is never forwarded.
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $wikijs_client_ip;
+    proxy_set_header X-Forwarded-For   $wikijs_client_ip;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Remote-User     $remote_user;
+    proxy_set_header Authorization     "";
+
+    # Unauthenticated health check (Route 53 health check and the host probe).
+    location = /healthz {
+        auth_basic off;
+        access_log off;
+        # No proxy_set_header here, so the server-level headers apply;
+        # $remote_user is empty with auth off.
+        proxy_pass http://127.0.0.1:{{ pca_port }}/healthz;
+    }
+
+    # A chapter page loads many slide thumbnails and video seeking issues Range
+    # requests, so allow a bigger burst here.
+    location /media/ {
+        limit_req zone=pca_req burst=400 nodelay;
+        proxy_read_timeout 60s;
+        proxy_pass http://127.0.0.1:{{ pca_port }};
+    }
+
+    location / {
+        proxy_read_timeout 30s;
+        proxy_pass http://127.0.0.1:{{ pca_port }};
+    }
+}

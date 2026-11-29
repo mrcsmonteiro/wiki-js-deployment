@@ -1,0 +1,15 @@
+[Unit]
+Description=Nightly PCA Practice SQLite dump (uploaded by wikijs-backup)
+Requires=docker.service
+After=docker.service pca.service
+RequiresMountsFor={{ pca_dir }} {{ pca_backup_dir | dirname }}
+ConditionPathExists={{ pca_dir }}/deploy/backup.sh
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ pca_dir }}
+ExecStartPre=/usr/bin/mkdir -p {{ pca_backup_dir }}
+ExecStart={{ pca_dir }}/deploy/backup.sh {{ pca_backup_dir }}
+TimeoutStartSec=300
+StandardOutput=append:{{ pca_backup_log }}
+StandardError=append:{{ pca_backup_log }}

@@ -1,0 +1,20 @@
+---
+# PCA Practice (docker compose project "pca-practice") on the Wiki.js host.
+# Its files, database volume and Basic Auth file all live on the data volume;
+# this role only adds the host pieces around them: nginx vhost, boot unit,
+# nightly SQLite dump. Off for images that do not host PCA.
+pca_on_host: true
+
+pca_domain: pca.marcosms.com.au
+pca_dir: /opt/pca-exam-platform
+pca_port: 8088
+
+# Basic Auth users (htpasswd format). Kept on the data volume, never in the
+# image or in this repo; written once when PCA moves to a host.
+pca_htpasswd_file: /data/secrets/pca-htpasswd
+
+# The app's own backup script writes pca-*.sqlite3.gz here; the nightly
+# wikijs-backup timer (03:30 UTC) uploads the newest one to S3.
+pca_backup_dir: /data/backups/pca
+pca_backup_on_calendar: "*-*-* 03:15:00 UTC"
+pca_backup_log: /var/log/pca-backup.log

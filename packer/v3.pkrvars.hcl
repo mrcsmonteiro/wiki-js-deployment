@@ -22,6 +22,6 @@ postgres_mem_limit = "768m"
 # page is /index, as in 2.x. nginx redirects "/" there.
 wikijs_root_redirect = "/index"
 
-# PCA Practice still runs on the 2.x host (tracker 09.015). Set to true once it
-# has moved here, so the probe and the nightly backup cover it again.
-pca_on_host = false
+# PCA Practice runs on this host (moved from the 2.x host, tracker 09.015):
+# vhost, boot unit, probe and nightly backup.
+pca_on_host = true
