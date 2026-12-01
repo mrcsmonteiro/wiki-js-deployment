@@ -33,3 +33,65 @@ variable "n8n_ssm_prefix" {
   type        = string
   default     = "/n8n/prod"
 }
+
+# --- Instance (instance.tf) ---------------------------------------------------------
+
+variable "n8n_ami_id" {
+  description = "Packer-built n8n image (packer/n8n/manifest.json). Set in terraform.tfvars."
+  type        = string
+}
+
+variable "n8n_instance_type" {
+  description = "Instance type of the n8n host (arm64)."
+  type        = string
+  default     = "t4g.small"
+}
+
+variable "n8n_root_volume_size" {
+  description = "Size in GiB of the root volume. Docker's containerd image store keeps the pulled images on the root disk."
+  type        = number
+  default     = 16
+}
+
+variable "n8n_data_volume_size" {
+  description = "Size in GiB of the data volume (Docker data-root with the database, Tailscale state, local backups)."
+  type        = number
+  default     = 10
+}
+
+variable "n8n_termination_protection" {
+  description = "EC2 termination protection. Set to false only for the apply that replaces the instance (upgrades)."
+  type        = bool
+  default     = true
+}
+
+variable "n8n_webhook_host" {
+  description = "Public webhook host name (CloudFront alias). Set in terraform.tfvars: kept out of this public repo."
+  type        = string
+}
+
+# --- Monitoring (monitoring.tf) -------------------------------------------------------
+
+variable "n8n_alarm_actions_enabled" {
+  description = "Send alarm notifications. False until the first boot is finished (the host is expected to look down until then)."
+  type        = bool
+  default     = false
+}
+
+variable "n8n_log_retention_days" {
+  description = "Days to keep the n8n host logs in CloudWatch Logs."
+  type        = number
+  default     = 30
+}
+
+variable "alerts_topic_name" {
+  description = "SNS topic for alarms, owned by the Wiki.js stack."
+  type        = string
+  default     = "wiki-js-prod-alerts"
+}
+
+variable "data_volume_key_alias" {
+  description = "KMS key for the data volume, owned by the Wiki.js stack (shareable with the central backup account)."
+  type        = string
+  default     = "alias/wiki-js-prod-data"
+}

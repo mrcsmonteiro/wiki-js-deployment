@@ -26,3 +26,12 @@ data "aws_ec2_managed_prefix_list" "cloudfront_origin_facing" {
 data "aws_s3_bucket" "backups" {
   bucket = "${var.shared_name_prefix}-backups-${var.account_id}-${var.aws_region}-an"
 }
+
+# Customer managed key that the Control Tower backup copies need (see ../kms.tf).
+data "aws_kms_alias" "data_volume" {
+  name = var.data_volume_key_alias
+}
+
+data "aws_sns_topic" "alerts" {
+  name = var.alerts_topic_name
+}

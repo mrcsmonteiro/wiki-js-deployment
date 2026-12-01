@@ -1,9 +1,13 @@
 # Copy to terraform.tfvars (git-ignored) and fill in the required values.
 
 # Required
-account_id = "<workload-account-id>"
+account_id       = "<workload-account-id>"
+n8n_ami_id       = "<ami-id from packer/n8n/manifest.json>"
+n8n_webhook_host = "<public webhook host name>"
 
 # Optional overrides (defaults in variables.tf)
 # aws_profile           = "<profile for the workload account>"
 # n8n_subnet_cidr_block = "10.0.3.0/24"
 # n8n_ssm_prefix        = "/n8n/prod"
+# n8n_instance_type     = "t4g.small"
+# n8n_alarm_actions_enabled = true   # after the first boot
