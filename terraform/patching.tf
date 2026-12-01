@@ -24,12 +24,12 @@ resource "aws_ssm_maintenance_window" "patching" {
 resource "aws_ssm_maintenance_window_target" "patching" {
   window_id     = aws_ssm_maintenance_window.patching.id
   name          = "wiki-js-prod"
-  description   = "The Wiki.js host, by Name tag"
+  description   = "The Wiki.js 3 host, by Name tag"
   resource_type = "INSTANCE"
 
   targets {
     key    = "tag:Name"
-    values = ["wiki-js-prod"]
+    values = ["wiki-js-v3"]
   }
 }
 
@@ -78,6 +78,6 @@ resource "aws_ssm_association" "patch_scan" {
 
   targets {
     key    = "tag:Name"
-    values = ["wiki-js-prod"]
+    values = ["wiki-js-v3"]
   }
 }

@@ -1,0 +1,20 @@
+[Unit]
+Description=PCA Practice (docker compose project pca-practice)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor={{ pca_dir }}
+# A new host without PCA's files on its data volume simply skips it.
+ConditionPathExists={{ pca_dir }}/docker-compose.yml
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ pca_dir }}
+# Builds the API image if it is missing (a new host), then starts the stack.
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

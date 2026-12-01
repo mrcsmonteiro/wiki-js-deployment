@@ -1,6 +1,7 @@
 ---
-# certbot is installed for the PCA vhost, which is copied in separately
-# (it is not managed by this repo). No global nginx settings are changed.
+# certbot is only used by the 2.x host's hand-made PCA vhost; on the Wiki.js 3
+# host PCA's vhost comes from the pca role and TLS ends at CloudFront.
+# No global nginx settings are changed.
 - name: Install nginx and certbot
   ansible.builtin.apt:
     name:
