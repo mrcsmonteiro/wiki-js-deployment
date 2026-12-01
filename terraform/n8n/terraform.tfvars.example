@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (git-ignored) and fill in the required values.
+
+# Required
+account_id = "<workload-account-id>"
+
+# Optional overrides (defaults in variables.tf)
+# aws_profile           = "<profile for the workload account>"
+# n8n_subnet_cidr_block = "10.0.3.0/24"
+# n8n_ssm_prefix        = "/n8n/prod"
