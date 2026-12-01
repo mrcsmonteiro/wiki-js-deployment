@@ -49,6 +49,112 @@ resource "aws_wafv2_web_acl" "wikijs" {
     }
   }
 
+  # --- n8n public webhooks (stack terraform/n8n), only when var.n8n_hooks_host is set ---
+  # The web ACL is shared, so these two rules are scoped to the webhook host.
+
+  # Anything on the webhook host that is not an allowlisted path is blocked. The
+  # paths live in a regex pattern set owned by the n8n stack.
+  dynamic "rule" {
+    for_each = var.n8n_hooks_host != "" ? [1] : []
+    content {
+      name     = "n8n-hooks-allowlist"
+      priority = 2
+
+      # 404 like the CloudFront Function, so the edge looks the same either way.
+      action {
+        block {
+          custom_response {
+            response_code = 404
+          }
+        }
+      }
+
+      statement {
+        and_statement {
+          statement {
+            byte_match_statement {
+              search_string         = lower(var.n8n_hooks_host)
+              positional_constraint = "EXACTLY"
+              field_to_match {
+                single_header {
+                  name = "host"
+                }
+              }
+              text_transformation {
+                priority = 0
+                type     = "LOWERCASE"
+              }
+            }
+          }
+          statement {
+            not_statement {
+              statement {
+                regex_pattern_set_reference_statement {
+                  arn = data.aws_wafv2_regex_pattern_set.n8n_hooks[0].arn
+                  field_to_match {
+                    uri_path {}
+                  }
+                  text_transformation {
+                    priority = 0
+                    type     = "NONE"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "n8n-hooks-allowlist"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  # A tighter per-IP rate limit for the webhook host than the wiki's.
+  dynamic "rule" {
+    for_each = var.n8n_hooks_host != "" ? [1] : []
+    content {
+      name     = "n8n-hooks-rate-limit"
+      priority = 3
+
+      action {
+        block {}
+      }
+
+      statement {
+        rate_based_statement {
+          limit              = var.n8n_hooks_rate_limit
+          aggregate_key_type = "IP"
+
+          scope_down_statement {
+            byte_match_statement {
+              search_string         = lower(var.n8n_hooks_host)
+              positional_constraint = "EXACTLY"
+              field_to_match {
+                single_header {
+                  name = "host"
+                }
+              }
+              text_transformation {
+                priority = 0
+                type     = "LOWERCASE"
+              }
+            }
+          }
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "n8n-hooks-rate-limit"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
   rule {
     name     = "aws-ip-reputation"
     priority = 10
@@ -134,6 +240,15 @@ resource "aws_wafv2_web_acl" "wikijs" {
   }
 
   tags = { Name = "${local.v3_name}-edge" }
+}
+
+# n8n's public webhook paths (owned by terraform/n8n, read here by name).
+data "aws_wafv2_regex_pattern_set" "n8n_hooks" {
+  count    = var.n8n_hooks_host != "" ? 1 : 0
+  provider = aws.acm_region
+
+  name  = var.n8n_hooks_paths_set_name
+  scope = "CLOUDFRONT"
 }
 
 # --- Staging name for the rehearsal -------------------------------------------

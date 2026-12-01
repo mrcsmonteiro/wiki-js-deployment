@@ -238,3 +238,23 @@ variable "waf_rate_limit" {
   type        = number
   default     = 2000
 }
+
+# --- n8n public webhooks on the shared WAF (stack terraform/n8n) -----------------------
+
+variable "n8n_hooks_host" {
+  description = "n8n webhook host name. Empty: no n8n rules in the shared web ACL. Set in terraform.tfvars (kept out of this public repo)."
+  type        = string
+  default     = ""
+}
+
+variable "n8n_hooks_paths_set_name" {
+  description = "WAF regex pattern set with n8n's public webhook paths, created by terraform/n8n."
+  type        = string
+  default     = "n8n-prod-hooks-paths"
+}
+
+variable "n8n_hooks_rate_limit" {
+  description = "Requests per IP in any 5-minute window to the n8n webhook host before AWS WAF blocks that IP."
+  type        = number
+  default     = 300
+}

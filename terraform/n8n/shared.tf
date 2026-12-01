@@ -35,3 +35,34 @@ data "aws_kms_alias" "data_volume" {
 data "aws_sns_topic" "alerts" {
   name = var.alerts_topic_name
 }
+
+# --- Edge (edge.tf) ---------------------------------------------------------------------
+
+data "aws_route53_zone" "public" {
+  name = var.public_zone_name
+}
+
+data "aws_acm_certificate" "wildcard" {
+  provider = aws.us_east_1
+
+  domain      = var.certificate_domain
+  statuses    = ["ISSUED"]
+  most_recent = true
+}
+
+data "aws_wafv2_web_acl" "shared" {
+  provider = aws.us_east_1
+
+  name  = var.shared_web_acl_name
+  scope = "CLOUDFRONT"
+}
+
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+# Forwards the viewer's headers (webhook signatures such as X-Hub-Signature-256),
+# query strings and cookies.
+data "aws_cloudfront_origin_request_policy" "all_viewer" {
+  name = "Managed-AllViewer"
+}
