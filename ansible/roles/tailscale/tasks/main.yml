@@ -1,0 +1,59 @@
+---
+# Installs tailscaled from Tailscale's signed apt repository. The node joins the
+# tailnet at first boot (n8n role, n8n-tailscale), never during the image build:
+# the image must not carry a node key.
+
+- name: Add the Tailscale apt repository
+  ansible.builtin.deb822_repository:
+    name: tailscale
+    types: [deb]
+    uris: https://pkgs.tailscale.com/stable/ubuntu
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [main]
+    signed_by: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+    state: present
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    state: present
+    update_cache: true
+
+# The package starts tailscaled with state under /var/lib/tailscale. Stop it and
+# remove that state so no machine or node key is baked into the image.
+- name: Stop tailscaled for the rest of the build
+  ansible.builtin.systemd_service:
+    name: tailscaled.service
+    state: stopped
+
+- name: Remove state written by the first tailscaled start
+  ansible.builtin.file:
+    path: /var/lib/tailscale
+    state: absent
+
+- name: Create the tailscaled drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/tailscaled.service.d
+    state: directory
+    mode: "0755"
+
+# Same arguments as the packaged unit, with the state on the data volume. If the
+# data volume is missing, tailscaled does not start (no throwaway identity).
+- name: Keep tailscaled state on the data volume
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/tailscaled.service.d/10-state-on-data.conf
+    mode: "0644"
+    content: |
+      [Unit]
+      RequiresMountsFor={{ tailscale_state_dir | dirname }}
+
+      [Service]
+      ExecStartPre=/bin/mkdir -p -m 0700 {{ tailscale_state_dir }}
+      ExecStart=
+      ExecStart=/usr/sbin/tailscaled --state={{ tailscale_state_dir }}/tailscaled.state --statedir={{ tailscale_state_dir }} --socket=/run/tailscale/tailscaled.sock --port=${PORT} $FLAGS
+
+- name: Enable tailscaled at boot
+  ansible.builtin.systemd_service:
+    name: tailscaled.service
+    enabled: true
+    daemon_reload: true

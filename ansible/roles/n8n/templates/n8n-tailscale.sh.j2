@@ -1,0 +1,44 @@
+#!/bin/bash
+# Brings this node onto the tailnet and serves the editor over HTTPS on it.
+# Managed by Ansible (wiki-js-deployment).
+#
+# First boot only: joins with the single-use, tagged, pre-signed auth key in
+# {{ n8n_ssm_prefix }}/tailscale-auth-key (delete that parameter afterwards). Node state
+# lives on the data volume, so later boots and replaced instances skip the key.
+set -euo pipefail
+umask 077
+
+log() { echo "n8n-tailscale: $*" >&2; }
+ts=/usr/bin/tailscale
+
+for _ in $(seq 1 30); do
+  state=$($ts status --json 2>/dev/null | jq -r '.BackendState // empty' || true)
+  [[ -n "$state" ]] && break
+  sleep 2
+done
+log "backend state: ${state:-unknown}"
+
+up_flags=(--hostname='{{ n8n_tailscale_hostname }}' --advertise-tags='{{ n8n_tailscale_tag }}'
+  --ssh=false --accept-dns=false --accept-routes=false)
+
+if [[ "$state" == "NeedsLogin" ]]; then
+  imds=http://169.254.169.254/latest
+  token=$(curl -fsS -X PUT "$imds/api/token" -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+  region=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" "$imds/meta-data/placement/region")
+  keyfile=$(mktemp /run/n8n-tailscale-key.XXXXXX)
+  trap 'rm -f "$keyfile"' EXIT
+  if ! /snap/bin/aws ssm get-parameter --region "$region" --name '{{ n8n_ssm_prefix }}/tailscale-auth-key' \
+      --with-decryption --query Parameter.Value --output text > "$keyfile" 2>/dev/null || [[ ! -s "$keyfile" ]]; then
+    log "not logged in and no auth key in {{ n8n_ssm_prefix }}/tailscale-auth-key; editor stays unreachable"
+    exit 0
+  fi
+  $ts up "${up_flags[@]}" --auth-key="file:$keyfile"
+elif [[ "$state" != "Running" ]]; then
+  $ts up "${up_flags[@]}"
+fi
+
+# HTTPS on the tailnet name, proxied to n8n on loopback. Kept in the node state.
+if ! $ts serve status --json 2>/dev/null | jq -e '.TCP["443"]' > /dev/null; then
+  $ts serve --bg --https=443 http://127.0.0.1:{{ n8n_port }}
+fi
+log "serving https://$($ts status --json | jq -r '.Self.DNSName' | sed 's/\.$//')/"

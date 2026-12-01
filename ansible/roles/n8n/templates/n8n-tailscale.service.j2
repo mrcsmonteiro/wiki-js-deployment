@@ -1,0 +1,14 @@
+[Unit]
+Description=Join the tailnet and serve the n8n editor on it
+Requires=tailscaled.service
+After=tailscaled.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/n8n-tailscale
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

@@ -1,9 +1,4 @@
 ---
-# CloudWatch agent: package signature is checked against this fingerprint
-# (AWS docs: "Verifying the signature of the CloudWatch agent package").
-cwagent_base_url: https://amazoncloudwatch-agent.s3.amazonaws.com
-cwagent_key_fingerprint: 937616F3450B7D806CBD9725D58167303B789C72
-
 metric_namespace: WikiJsProd
 probe_on_calendar: "*:0/5"
 

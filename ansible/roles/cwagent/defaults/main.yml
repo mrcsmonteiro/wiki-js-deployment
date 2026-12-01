@@ -1,0 +1,18 @@
+---
+# CloudWatch agent: package signature is checked against this fingerprint
+# (AWS docs: "Verifying the signature of the CloudWatch agent package").
+cwagent_base_url: https://amazoncloudwatch-agent.s3.amazonaws.com
+cwagent_key_fingerprint: 937616F3450B7D806CBD9725D58167303B789C72
+
+# Config file name under /opt/aws/amazon-cloudwatch-agent/etc/ (without .json).
+cwagent_config_name: wiki-js-prod
+
+# Metrics in the CWAgent namespace. Each one counts towards the 10 free custom
+# metrics per account, so a host collects only what its alarms use.
+cwagent_collect_swap: true
+cwagent_collect_zombies: true
+cwagent_disk_paths: ["/", "/data"]
+
+# Log files to ship: list of { file, group } (log groups are created with
+# retention by Terraform). Set by the caller (monitoring role or the playbook);
+# deliberately not defaulted here so it never overrides the caller's value.

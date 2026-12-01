@@ -1,0 +1,19 @@
+[Unit]
+Description=n8n (docker compose project n8n)
+Requires=docker.service n8n-firewall.service
+After=docker.service n8n-firewall.service n8n-tailscale.service nginx.service network-online.target
+Wants=network-online.target n8n-tailscale.service
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ n8n_dir }}
+ExecStartPre=/usr/local/sbin/n8n-render-config
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+ExecStop=/usr/bin/docker compose stop
+# The first start pulls the images.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

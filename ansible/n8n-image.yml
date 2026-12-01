@@ -1,0 +1,27 @@
+---
+# Builds the n8n host image (tracker 09.019). Run by Packer (packer/n8n), not
+# against a live server: nothing here starts n8n or touches data. The data
+# volume, SSM parameters and the tailnet key only exist on the real instance.
+- name: Build the n8n host image
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    host_name: n8n-prod
+    pca_on_host: false
+    cwagent_config_name: n8n-prod
+    # Three custom metrics (memory, two disks); the alarms use only these.
+    cwagent_collect_swap: false
+    cwagent_collect_zombies: false
+    cwagent_logs:
+      - { file: /var/log/nginx/hooks.access.log, group: /n8n-prod/nginx/hooks-access }
+      - { file: /var/log/nginx/hooks.error.log, group: /n8n-prod/nginx/hooks-error }
+      - { file: /var/log/n8n-backup.log, group: /n8n-prod/backup }
+
+  roles:
+    - base
+    - hostname
+    - cwagent
+    - tailscale
+    - n8n

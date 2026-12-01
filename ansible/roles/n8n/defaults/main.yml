@@ -1,0 +1,65 @@
+---
+# n8n host (tracker 09.019). Values that identify the deployment (hostnames,
+# the public webhook allowlist) are not here: this repository is public. They
+# come from SSM Parameter Store at boot (see n8n-render-config).
+
+n8n_dir: /opt/n8n
+n8n_port: 5678
+
+# Overridden by Packer (packer/n8n/n8n.pkrvars.hcl) so the pins live in one place.
+# n8n and the runners must always be the same version.
+n8n_image: "n8nio/n8n:2.49.9@sha256:ad0b4e4601b7bdc1bcf21aa19532001536e6db37410854a5bd8558351f08eeea"
+n8n_runners_image: "n8nio/runners:2.49.9@sha256:8d1fcd5f0f2d441f1adb24e890faaab9be2fa69167c74361cb440acaab30465f"
+n8n_postgres_image: "postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"
+
+# t4g.small (2 GiB) plus a 1 GiB swap file.
+n8n_mem_limit: "900m"
+n8n_runners_mem_limit: "512m"
+n8n_postgres_mem_limit: "384m"
+n8n_pids_limit: 512
+n8n_runners_pids_limit: 256
+n8n_postgres_pids_limit: 256
+
+n8n_db_name: n8n
+n8n_db_user: n8n
+n8n_timezone: Australia/Melbourne
+# Executions older than this are pruned (hours).
+n8n_executions_max_age: 336
+
+# SSM Parameter Store path (terraform/n8n, var.n8n_ssm_prefix). Under it:
+#   encryption-key       SecureString  n8n credential encryption key (also keep a copy in the password manager)
+#   db-password          SecureString  Postgres password, A-Z a-z 0-9 _ -
+#   runners-auth-token   SecureString  shared secret between n8n and the runners, A-Z a-z 0-9 _ -
+#   tailscale-auth-key   SecureString  single-use, tagged, pre-signed key; delete after the first join
+#   webhook-url          String        public webhook base, e.g. https://<hooks-host>/
+#   public-webhook-paths String        optional; one "<path> [METHODS]" per line (path after /webhook/)
+n8n_ssm_prefix: /n8n/prod
+
+# Fixed Docker subnets, so the egress firewall can match them. "internal" has no
+# route out (Postgres, the runners broker); only n8n itself is also on "egress".
+n8n_internal_subnet: 172.30.0.0/24
+n8n_egress_subnet: 172.30.1.0/24
+# Containers must not reach the VPC (the wiki, the NAT, other hosts) or the
+# metadata service; only the VPC resolver for DNS.
+n8n_vpc_cidr: 10.0.0.0/16
+n8n_vpc_dns: 10.0.0.2
+
+# Public webhook limits (nginx; CloudFront and WAF enforce their own).
+n8n_hooks_body_max: 1m
+n8n_hooks_rate: 30r/m
+n8n_hooks_burst: 20
+
+# Tailscale node name. The editor's HTTPS certificate is public (CT logs), so
+# the name is neutral rather than "n8n".
+n8n_tailscale_hostname: app-1
+n8n_tailscale_tag: "tag:n8n"
+
+# Monitoring and backups (same namespace and bucket as the Wiki.js host).
+n8n_metric_namespace: WikiJsProd
+n8n_probe_on_calendar: "*:0/5"
+n8n_backup_bucket_prefix: wiki-js-prod-backups
+n8n_backup_dir: /data/backups/n8n
+n8n_backup_local_keep_days: 7
+# UTC. After the wiki's backup (03:30) and before the Control Tower snapshot (05:00).
+n8n_backup_on_calendar: "*-*-* 03:45:00 UTC"
+n8n_backup_log: /var/log/n8n-backup.log

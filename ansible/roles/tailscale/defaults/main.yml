@@ -1,0 +1,4 @@
+---
+# Tailscale node state lives on the data volume, so a replaced instance (new
+# AMI) keeps the same node identity and Tailnet Lock signature: no re-join.
+tailscale_state_dir: /data/tailscale

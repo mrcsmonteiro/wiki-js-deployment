@@ -1,0 +1,23 @@
+#!/bin/bash
+# Egress rules for the n8n Docker networks. Managed by Ansible (wiki-js-deployment).
+# Runs before Docker starts (n8n-firewall.service), so containers never run
+# without them. Docker sends forwarded container traffic through DOCKER-USER
+# and does not flush it.
+#   allow:  DNS to the VPC resolver {{ n8n_vpc_dns }}
+#   drop:   link-local (instance metadata 169.254.169.254) and the whole VPC {{ n8n_vpc_cidr }}
+set -euo pipefail
+
+ipt=/usr/sbin/iptables
+$ipt -N DOCKER-USER 2>/dev/null || true
+$ipt -N N8N-EGRESS 2>/dev/null || $ipt -F N8N-EGRESS
+
+$ipt -A N8N-EGRESS -d {{ n8n_vpc_dns }}/32 -p udp --dport 53 -j RETURN
+$ipt -A N8N-EGRESS -d {{ n8n_vpc_dns }}/32 -p tcp --dport 53 -j RETURN
+$ipt -A N8N-EGRESS -d 169.254.0.0/16 -j DROP
+$ipt -A N8N-EGRESS -d {{ n8n_vpc_cidr }} -j DROP
+$ipt -A N8N-EGRESS -j RETURN
+
+for src in {{ n8n_internal_subnet }} {{ n8n_egress_subnet }}; do
+  $ipt -C DOCKER-USER -s "$src" -j N8N-EGRESS 2>/dev/null || $ipt -I DOCKER-USER -s "$src" -j N8N-EGRESS
+done
+echo "n8n-firewall: egress rules in place"

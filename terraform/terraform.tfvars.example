@@ -14,3 +14,4 @@ wikijs_v3_ami_id             = "<ami-id from packer/manifest.json, v3 build>"
 # data_volume_size   = 20
 # domain_name        = "wiki.marcosms.com.au"
 # prod_instance_type = "t4g.small"
+# n8n_hooks_host     = "<n8n webhook host>"   # adds the n8n rules to the shared WAF
