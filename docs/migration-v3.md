@@ -256,3 +256,132 @@ At cutover, change the Identity Center app's ACS URL and application start URL
 from `wiki-next.` to `wiki.`. Before the Identity Center certificate expires,
 download the new one from the app and paste it into the strategy (several can
 be joined with `|` during the rotation).
+
+## n8n (separate stack)
+
+n8n runs on its own host, isolated from Wiki.js. It shares only the VPC, the NAT
+instance, the private route table, the data-volume KMS key, the backup bucket, the
+alerts topic, the WAF web ACL and the wildcard certificate. Everything else is its own,
+in a separate OpenTofu state under `terraform/n8n/`.
+
+| Piece | Where |
+|---|---|
+| Network | private subnet `n8n-prod-private-subnet`, no public IP; SG allows only CloudFront's origin-facing prefix list on port 80 |
+| Host | t4g.small, IMDSv2 (hop limit 1), termination protection, 16 GiB root, 10 GiB encrypted data volume at `/data` (`prevent_destroy`, Control Tower daily backup tag) |
+| Image | `packer/n8n` with the Ansible roles `base`, `hostname`, `cwagent`, `tailscale`, `n8n`; pins in `packer/n8n/n8n.pkrvars.hcl` |
+| Containers | `n8n`, `n8n_runners` (external task runners, JS and Python), `n8n_db` (Postgres 17); compose in `/opt/n8n`, started by `n8n.service` |
+| Secrets | SSM Parameter Store `/n8n/prod/*` (SecureString), created once by `scripts/n8n-init-ssm.sh`; rendered to files at start by `n8n-render-config` |
+| Egress | `n8n-firewall.service` loads the `N8N-EGRESS` chain before Docker: containers reach the internet through the NAT, but not the VPC or the metadata service |
+| Editor | private, over Tailscale only (`tailscale serve` on 443, node `app-1`, `tag:n8n`, Tailnet Lock). Public API and MCP server are off |
+| Public webhooks | `terraform/n8n/edge.tf`: own CloudFront distribution on a VPC origin, shared WAF, wildcard certificate. Only listed production webhook paths pass |
+| Monitoring | CloudWatch agent (namespace `WikiJsProd`), `AppUp` and `BackupSucceeded` with `App=n8n`, alarms `n8n-prod-*` to the shared alerts topic |
+| Backups | `n8n-backup.timer` at 03:45 UTC: `pg_dump` to `/data/backups/n8n` (7 days) and S3 `n8n/`; plus the Control Tower snapshot of the data volume |
+| Patching | `terraform/n8n/patching.tf`: Sunday 03:00 Melbourne, install and reboot if needed, daily scan, email on failure |
+
+The webhook hostname and the allowlist are not in this repository. They live in the
+git-ignored `terraform/n8n/terraform.tfvars` (and `n8n_hooks_host` in
+`terraform/terraform.tfvars` for the WAF rules) and reach the host through SSM.
+
+### Public webhook allowlist
+
+Three layers enforce the same list, so one mistake does not open the editor:
+
+1. **CloudFront Function** (viewer request): exact path and method, anything else is 404.
+2. **WAF** (rules in the Wiki.js stack, scoped to the webhook host): 404 for any path not
+   in the regex pattern set `n8n-prod-hooks-paths`, and a per-IP rate limit.
+3. **nginx** on the host: one exact `location` per path, generated from
+   `/n8n/prod/public-webhook-paths`; the default server is 404.
+
+Test URLs (`/webhook-test/`), waiting and form URLs, the REST API, the editor and
+`/healthz` are never public.
+
+### Adding a public webhook
+
+1. In n8n, build the workflow with a Webhook node. Keep the default UUID path. Add
+   authentication on the node (header auth) or check a signature in the workflow, and
+   activate the workflow.
+2. Add the path (the part after `/webhook/`) and its methods to `n8n_public_webhooks` in
+   `terraform/n8n/terraform.tfvars`:
+
+   ```hcl
+   n8n_public_webhooks = [
+     { path = "<uuid>", methods = ["POST"] },
+   ]
+   ```
+
+3. `tofu plan` in `terraform/n8n`: expect in-place updates to the CloudFront Function,
+   the regex pattern set and the SSM parameter only. Then `tofu apply`. The WAF rule
+   references the pattern set, so the Wiki.js stack needs no change.
+4. On the host (SSM session): `sudo /usr/local/sbin/n8n-render-config`. It rewrites the
+   nginx include and reloads nginx without restarting n8n.
+5. From your machine: `scripts/n8n-edge-test.sh <hooks host> <uuid>`. The listed path must
+   not return 404; everything else must. Then call the webhook for real and check the
+   execution in n8n.
+
+Removing a webhook is the same in reverse. At most 10 paths (one regex pattern set).
+
+### First boot (new data volume only)
+
+A replaced instance reuses the existing data volume and needs none of this. A brand-new
+volume needs, over SSM:
+
+```bash
+sudo mkfs.ext4 -L app-data /dev/nvme1n1   # only on an empty volume
+sudo mount -a
+sudo systemctl restart docker
+sudo systemctl start tailscaled n8n-tailscale   # needs a pre-signed key in /n8n/prod/tailscale-auth-key
+sudo systemctl start n8n
+```
+
+Then create the owner account with 2FA in the editor, and delete the Tailscale key from SSM.
+
+### Upgrading n8n
+
+Same pattern as Wiki.js: bake a new AMI and replace the instance. The data volume
+(database, Docker data-root, Tailscale state) moves across, so the node keeps its
+tailnet identity and needs no new key.
+
+1. Read the release notes and the security advisories. n8n and the runners must be the
+   same version.
+2. Pin the images and update `packer/n8n/n8n.pkrvars.hcl`:
+   `scripts/pin-images.sh n8nio/n8n:<version> n8nio/runners:<version> postgres:17-alpine`
+3. Build: `packer build -var-file=packer/n8n/n8n.pkrvars.hcl packer/n8n`
+4. Restore point, over SSM: `sudo systemctl start n8n-backup.service` (fresh dump in S3),
+   then `sudo systemctl stop n8n`, then from your machine
+   `aws ec2 create-snapshot --volume-id <n8n_data_volume_id> --description "before n8n <version>"`.
+5. In `terraform/n8n`: set `n8n_ami_id` to the new AMI, then
+   `tofu apply -var n8n_termination_protection=false -replace=aws_instance.n8n`.
+   The VPC origin is replaced with the instance and the distribution moves to it (several
+   minutes). Alarms and the patch window follow the new instance ID.
+6. Check: `systemctl is-active` on the n8n units, `docker ps` (three containers up), the
+   editor over Tailscale (Settings shows the new version, both runners connected),
+   `scripts/n8n-edge-test.sh <hooks host> <paths>`, then `tofu apply` to turn protection
+   back on.
+
+Rollback: replace again with the previous AMI and restore the data volume from the
+snapshot. Database migrations are one-way.
+
+**Major version 3.x.** The move from 2.x to 3.x is one-way. Before it:
+
+- Wait until 3.x is the stable release and has had its first patch release.
+- Run n8n's Migration Report on the 2.x host and fix everything it flags.
+- Read the 3.x breaking changes for environment variables and task runners, and update
+  the compose template before baking the AMI.
+- Take the restore point in step 4 and keep the snapshot until 3.x has run for a week.
+
+### Restoring the database
+
+The dump alone is not enough: credentials in it are encrypted with
+`/n8n/prod/encryption-key` (a copy is in the password manager). On a host with the same
+key, over SSM:
+
+```bash
+sudo systemctl stop n8n
+sudo docker compose -f /opt/n8n/docker-compose.yml up -d db
+sudo docker exec -i n8n_db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < <dump file>
+sudo systemctl start n8n
+```
+
+The dumps are in the backup bucket under `n8n/`; the instance role can only write there,
+so download one with your own session and copy it over (for example through S3 with a
+pre-signed URL).
