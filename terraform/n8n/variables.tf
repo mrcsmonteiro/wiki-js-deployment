@@ -145,3 +145,11 @@ variable "shared_web_acl_name" {
   type        = string
   default     = "wiki-js-v3-edge"
 }
+
+# --- Patching (patching.tf) -----------------------------------------------------------
+
+variable "n8n_patch_window_schedule" {
+  description = "Weekly patch window, in the window's own timezone (Australia/Melbourne). Default: Sunday 03:00, one hour after the wiki host."
+  type        = string
+  default     = "cron(0 3 ? * SUN *)"
+}
