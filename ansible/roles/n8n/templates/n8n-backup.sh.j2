@@ -1,0 +1,36 @@
+#!/bin/bash
+# Nightly n8n database backup, uploaded off the instance. Managed by Ansible.
+#   pg_dump (custom format), checked with pg_restore --list, uploaded to n8n/
+#   with the instance role (PUT only). Restoring also needs the n8n encryption
+#   key ({{ n8n_ssm_prefix }}/encryption-key and the password manager copy).
+set -euo pipefail
+umask 077
+
+log() { echo "n8n-backup: $*"; }
+
+imds=http://169.254.169.254/latest
+token=$(curl -fsS -X PUT "$imds/api/token" -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+doc=$(curl -fsS -H "X-aws-ec2-metadata-token: $token" "$imds/dynamic/instance-identity/document")
+region=$(jq -r .region <<<"$doc")
+account=$(jq -r .accountId <<<"$doc")
+bucket="{{ n8n_backup_bucket_prefix }}-${account}-${region}-an"
+stamp=$(date -u +%Y%m%d-%H%M%S)
+aws=/snap/bin/aws
+mkdir -p -m 700 "{{ n8n_backup_dir }}"
+
+dump="{{ n8n_backup_dir }}/n8n-${stamp}.dump"
+docker exec n8n_db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$dump"
+if [[ ! -s "$dump" ]]; then
+  log "dump is empty: $dump" >&2
+  exit 1
+fi
+docker exec -i n8n_db pg_restore --list < "$dump" > /dev/null
+$aws s3 cp "$dump" "s3://${bucket}/n8n/$(basename "$dump")" --region "$region" --only-show-errors
+log "uploaded $(basename "$dump") ($(stat -c %s "$dump") bytes)"
+
+find "{{ n8n_backup_dir }}" -maxdepth 1 -name 'n8n-*.dump' -mtime +{{ n8n_backup_local_keep_days }} -delete
+
+# Heartbeat for the backup-missing alarm: only reached when everything above worked.
+$aws cloudwatch put-metric-data --region "$region" --namespace '{{ n8n_metric_namespace }}' \
+  --metric-name BackupSucceeded --dimensions App=n8n --value 1 --unit Count
+log "done"

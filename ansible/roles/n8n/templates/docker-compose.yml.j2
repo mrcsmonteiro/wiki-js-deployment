@@ -1,0 +1,136 @@
+# Managed by Ansible (wiki-js-deployment, role n8n). Values for ${...} come from
+# .env, and the files under secrets/ from SSM; n8n-render-config writes both at
+# every start.
+name: n8n
+
+services:
+  db:
+    image: {{ n8n_postgres_image }}
+    container_name: n8n_db
+    restart: unless-stopped
+    init: true
+    environment:
+      POSTGRES_USER: {{ n8n_db_user }}
+      POSTGRES_DB: {{ n8n_db_name }}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    # The entrypoint needs these to own its data directory and drop to the
+    # postgres user; nothing else.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    mem_limit: {{ n8n_postgres_mem_limit }}
+    pids_limit: {{ n8n_postgres_pids_limit }}
+
+  n8n:
+    image: {{ n8n_image }}
+    container_name: n8n
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: db
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: {{ n8n_db_name }}
+      DB_POSTGRESDB_USER: {{ n8n_db_user }}
+      DB_POSTGRESDB_PASSWORD_FILE: /run/secrets/n8n_db_password
+      N8N_ENCRYPTION_KEY_FILE: /run/secrets/n8n_encryption_key
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      N8N_PORT: "{{ n8n_port }}"
+      # Private editor (Tailscale) and public webhooks (CloudFront) are split.
+      N8N_EDITOR_BASE_URL: ${N8N_EDITOR_BASE_URL}
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL}
+      # One proxy in front on both paths: nginx (webhooks) or tailscale serve (editor).
+      N8N_PROXY_HOPS: "1"
+      # Task runners in external mode (the runners container).
+      N8N_RUNNERS_MODE: external
+      N8N_RUNNERS_BROKER_LISTEN_ADDRESS: 0.0.0.0
+      N8N_RUNNERS_AUTH_TOKEN: ${N8N_RUNNERS_AUTH_TOKEN}
+      N8N_NATIVE_PYTHON_RUNNER: "true"
+      # Hardening.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_COMMUNITY_PACKAGES_ENABLED: "false"
+      N8N_PUBLIC_API_DISABLED: "true"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      N8N_RESTRICT_FILE_ACCESS_TO: /files
+      N8N_GIT_NODE_DISABLE_BARE_REPOS: "true"
+      N8N_SSRF_PROTECTION_ENABLED: "true"
+      N8N_SECURE_COOKIE: "true"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_SECURITY_POLICY_MANAGED_BY_ENV: "true"
+      N8N_MFA_ENFORCED_ENABLED: "true"
+      # Housekeeping.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "{{ n8n_executions_max_age }}"
+      GENERIC_TIMEZONE: {{ n8n_timezone }}
+      TZ: {{ n8n_timezone }}
+    secrets: [n8n_db_password, n8n_encryption_key]
+    ports:
+      # Loopback only: host nginx (public webhooks) and tailscale serve (editor).
+      - "127.0.0.1:{{ n8n_port }}:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # The only directory file nodes may use (N8N_RESTRICT_FILE_ACCESS_TO).
+      - n8n_files:/files
+    networks: [internal, egress]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: {{ n8n_mem_limit }}
+    pids_limit: {{ n8n_pids_limit }}
+
+  runners:
+    image: {{ n8n_runners_image }}
+    container_name: n8n_runners
+    restart: unless-stopped
+    depends_on: [n8n]
+    environment:
+      N8N_RUNNERS_TASK_BROKER_URI: http://n8n:5679
+      N8N_RUNNERS_AUTH_TOKEN: ${N8N_RUNNERS_AUTH_TOKEN}
+      N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT: "15"
+    # Internal network only: Code node JavaScript and Python have no network.
+    networks: [internal]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: {{ n8n_runners_mem_limit }}
+    pids_limit: {{ n8n_runners_pids_limit }}
+
+networks:
+  internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: {{ n8n_internal_subnet }}
+  egress:
+    ipam:
+      config:
+        - subnet: {{ n8n_egress_subnet }}
+
+secrets:
+  db_password:
+    file: {{ n8n_dir }}/secrets/db_password
+  n8n_db_password:
+    file: {{ n8n_dir }}/secrets/n8n_db_password
+  n8n_encryption_key:
+    file: {{ n8n_dir }}/secrets/n8n_encryption_key
+
+volumes:
+  db_data: {}
+  n8n_data: {}
+  n8n_files: {}

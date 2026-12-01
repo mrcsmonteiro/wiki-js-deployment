@@ -1,0 +1,13 @@
+[Unit]
+Description=Egress firewall for the n8n Docker networks
+Before=docker.service
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/n8n-firewall
+
+[Install]
+RequiredBy=docker.service
+WantedBy=multi-user.target

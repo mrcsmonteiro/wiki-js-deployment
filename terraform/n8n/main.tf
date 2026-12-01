@@ -101,10 +101,14 @@ resource "aws_iam_role_policy" "n8n_ssm_read" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "ReadN8nParameters"
-        Effect   = "Allow"
-        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
-        Resource = "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter${var.n8n_ssm_prefix}/*"
+        Sid    = "ReadN8nParameters"
+        Effect = "Allow"
+        Action = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        # GetParametersByPath is authorised on the path itself, the others on each parameter.
+        Resource = [
+          "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter${var.n8n_ssm_prefix}",
+          "arn:aws:ssm:${var.aws_region}:${var.account_id}:parameter${var.n8n_ssm_prefix}/*",
+        ]
       },
     ]
   })

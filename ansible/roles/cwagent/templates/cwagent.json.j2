@@ -13,15 +13,19 @@
       "mem": {
         "measurement": ["mem_used_percent"]
       },
+{% if cwagent_collect_swap %}
       "swap": {
         "measurement": ["swap_used_percent"]
       },
+{% endif %}
+{% if cwagent_collect_zombies %}
       "processes": {
         "measurement": ["zombies"]
       },
+{% endif %}
       "disk": {
         "measurement": ["used_percent"],
-        "resources": ["/", "/data"],
+        "resources": {{ cwagent_disk_paths | to_json }},
         "drop_device": true
       }
     }
@@ -30,7 +34,7 @@
     "logs_collected": {
       "files": {
         "collect_list": [
-{% for log in cwagent_logs %}
+{% for log in (cwagent_logs | default([])) %}
           {
             "file_path": "{{ log.file }}",
             "log_group_name": "{{ log.group }}",

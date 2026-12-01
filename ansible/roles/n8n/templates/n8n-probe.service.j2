@@ -1,0 +1,8 @@
+[Unit]
+Description=Health probe for n8n (CloudWatch AppUp metric)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/n8n-probe
+TimeoutStartSec=60

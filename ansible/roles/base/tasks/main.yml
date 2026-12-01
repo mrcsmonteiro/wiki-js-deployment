@@ -105,7 +105,7 @@
     enabled: true
     daemon_reload: true
 
-# --- Data volume and PCA bind mount ----------------------------------------
+# --- Data volume and PCA bind mount (PCA only on hosts with pca_on_host) ------
 
 - name: Create mount points
   ansible.builtin.file:
@@ -114,9 +114,7 @@
     owner: root
     group: root
     mode: "0755"
-  loop:
-    - "{{ data_mount }}"
-    - "{{ pca_dir }}"
+  loop: "{{ [data_mount] + ([pca_dir] if pca_on_host | bool else []) }}"
 
 # The data volume is attached after the instance starts (aws_volume_attachment),
 # so give it up to 5 minutes to appear; Docker and Wiki.js wait for the mount.
@@ -131,6 +129,7 @@
     path: /etc/fstab
     regexp: '^{{ data_mount }}/pca-exam-platform\s'
     line: "{{ data_mount }}/pca-exam-platform  {{ pca_dir }}  none  bind,nofail,x-systemd.requires-mounts-for={{ data_mount }}  0  0"
+  when: pca_on_host | bool
 
 # --- Swap ---------------------------------------------------------------------
 

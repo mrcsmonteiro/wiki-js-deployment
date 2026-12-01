@@ -14,6 +14,7 @@ terraform/backend-prod.hcl
 
 # Packer build output
 packer/manifest.json
+packer/n8n/manifest.json
 packer_cache/
 
 # Ansible secrets

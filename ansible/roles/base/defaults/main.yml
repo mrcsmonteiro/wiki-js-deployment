@@ -6,5 +6,7 @@ data_mount: /data
 # PCA Practice lives on the data volume and is bind-mounted to its usual path,
 # so its own files and compose project need no changes.
 pca_dir: /opt/pca-exam-platform
+# The Wiki.js image passes this from Packer; the n8n image sets false.
+pca_on_host: true
 
 swap_size: 1G

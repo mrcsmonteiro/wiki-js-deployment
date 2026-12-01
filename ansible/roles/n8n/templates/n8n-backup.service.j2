@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly n8n database backup to S3
+Requires=docker.service
+After=docker.service n8n.service
+RequiresMountsFor={{ n8n_backup_dir }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/n8n-backup
+TimeoutStartSec=900
+StandardOutput=append:{{ n8n_backup_log }}
+StandardError=append:{{ n8n_backup_log }}

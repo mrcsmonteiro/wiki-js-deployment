@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the n8n database backup nightly
+
+[Timer]
+OnCalendar={{ n8n_backup_on_calendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

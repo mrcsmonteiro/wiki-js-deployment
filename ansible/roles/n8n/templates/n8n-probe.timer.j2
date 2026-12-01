@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the n8n health probe every 5 minutes
+
+[Timer]
+OnCalendar={{ n8n_probe_on_calendar }}
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
